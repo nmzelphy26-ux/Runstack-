@@ -40,7 +40,7 @@ let d={shop:'Runstack Supermarkets',cur:'$',no:0,items:[{name:'Chips',price:8,qt
 try{d=JSON.parse(localStorage.getItem('till'))||d}catch(e){}
 const D=['10000','5000','2000','1000','500','200','z50','100','z20','z10'];
 if(!d.z40){d.rate=40;d.z40=1}
-let zig='';
+let zig='',gd='',gz='',period='today',showT=false;
 const zg=n=>Math.round(n*d.rate)+' ZiG';
 const mz=n=>{const t=Math.round(n*100),f=t%100;return f?d.cur+(t-f)/100+' + '+zg(f/100):d.cur+t/100};
 function splitZ(z){const o={};for(const k of[50,20,10]){const n=Math.floor(z/k);if(n){o['z'+k]=n;z-=n*k}}return o}
@@ -60,10 +60,11 @@ const pieces=a=>Object.entries(a).sort((x,y)=>val(y[0])-val(x[0])).map(([v,n])=>
 function split(a){const o={};for(const k of D){if(k[0]=='z')continue;const n=Math.floor(a/k);if(n){o[k]=n;a-=n*k}}return o}
 function solve(a,dr){a=Math.min(a,100000);const b=[{n:0}];for(const id of D){const v=val(id);let left=dr[id]||0;for(let k=1;left>0;k*=2){const q=Math.min(k,left);left-=q;for(let x=a;x>=v*q;x--){const f=b[x-v*q];if(f&&(!b[x]||f.n+q<b[x].n))b[x]={n:f.n+q,f,v,q,id}}}}
 let x=a;while(!b[x])x--;const use={};for(let e=b[x];e.f;e=e.f)use[e.id]=(use[e.id]||0)+e.q;return{got:x,use}}
-function plan(){const t=c(total()),usd=c(Number(paid)),z=Number(zig)||0,p=usd+Math.round(z*100/d.rate);if(!t||p<t)return null;const dr={...d.float};const tender={...split(usd),...splitZ(z)};for(const[v,n]of Object.entries(tender))dr[v]=(dr[v]||0)+n;const r=solve(p-t,dr);return{t,p,z,tender,dr,change:p-t,...r}}
+function plan(){const t=c(total()),usd=c(Number(paid)),z=Number(zig)||0,p=usd+Math.round(z*100/d.rate);if(!t||p<t)return null;const dr={...d.float};const tender={...split(usd),...splitZ(z)};for(const[v,n]of Object.entries(tender))dr[v]=(dr[v]||0)+n;const change=p-t,manual=gd!==''||gz!=='',want=manual?Math.max(0,Math.min(change,c(Number(gd))+Math.round((Number(gz)||0)*100/d.rate))):change,r=solve(want,dr);return{t,p,z,tender,dr,change,manual,short:want-r.got,...r,got:manual?want:r.got}}
 const loose=()=>['z10','z20','z50'].map(k=>(d.float[k]||0)+' × '+dn(k)).join(', ');
 function status(){const r=plan();if(!r)return (paid||zig)&&total()?'<div class="status bad">Not enough money yet</div>':'';
 if(!r.change)return '<div class="status">Exact money, no change</div>';
+if(r.manual){const o=r.change-r.got;return `<div class="status${o||r.short?' bad':''}">Change ${m(r.change/100)}<br>You give ${m(r.got/100)} = ${zg(r.got/100)}${o?`<br>Owe ${m(o/100)} = ${zg(o/100)} (enter name)`:''}${r.short?`<br>Note: the drawer count cannot make ${m(r.short/100)} of this`:''}</div>`}
 const give=r.got?'Give '+pieces(r.use):'';
 return r.got==r.change?`<div class="status">Change ${m(r.change/100)} = ${zg(r.change/100)}: available<br>${give}</div>`:`<div class="status bad">Change unavailable for ${m(r.change/100)} = ${zg(r.change/100)}<br>${give}<br>Owe ${m((r.change-r.got)/100)} = ${zg((r.change-r.got)/100)} (enter name)</div>`}
 function exact(){const t=c(total()),f=t%100;zig=f?String(Math.round(f*d.rate/100)):'';$('#zig').value=zig;pay((t-f)/100)}
@@ -92,19 +93,20 @@ h=`<div class="pos"><section><input type="search" placeholder="Search items" ari
 <div class="pay"><button onclick="exact()">Exact</button>${[1,2,5,10,20].map(v=>`<button onclick="pay(${v})">${d.cur}${v}</button>`).join('')}</div>
 <input id="paid" type="number" inputmode="decimal" placeholder="Money received" value="${esc(paid)}" oninput="paid=this.value;$('#st').innerHTML=status()">
 <p><input id="zig" type="number" inputmode="numeric" placeholder="ZiG received" value="${esc(zig)}" oninput="zig=this.value;$('#st').innerHTML=status()"></p>
+<p><small>Change you are giving (leave empty for automatic)</small></p><div style="display:flex;gap:6px"><input type="number" inputmode="decimal" placeholder="$" aria-label="Change given in dollars" value="${esc(gd)}" oninput="gd=this.value;$('#st').innerHTML=status()"><input type="number" inputmode="numeric" placeholder="ZiG" aria-label="Change given in ZiG" value="${esc(gz)}" oninput="gz=this.value;$('#st').innerHTML=status()"></div>
 <div id="st">${status()}</div>
 <p><input placeholder="Customer name (if owing change)" value="${esc(cust)}" oninput="cust=this.value"></p>
-<button class="go" onclick="sell()">Complete sale</button><p><button style="width:100%" onclick="cart={};paid=cust=zig='';last=null;say('');render()">Restart order</button></p>${last?slip(last)+(last.void?'':`<button style="width:100%" onclick="undo(${last.no-1},this)">Cancel this sale</button>`):''}</aside></div>`}
+<button class="go" onclick="sell()">Complete sale</button><p><button style="width:100%" onclick="cart={};paid=cust=zig=gd=gz='';last=null;say('');render()">Restart order</button></p>${last?slip(last)+(last.void?'':`<button style="width:100%" onclick="undo(${last.no-1},this)">Cancel this sale</button>`):''}</aside></div>`}
 if(tab=='Float'){h=`<h2>Change in the drawer</h2><p>Count your money at the start of the day and type how many of each you have.</p>`+
 D.slice().reverse().map(v=>`<div class="row"><span>${dn(v)} notes</span><input class="n" type="number" inputmode="numeric" min="0" value="${d.float[v]||''}" placeholder="0" aria-label="How many ${dn(v)}" onchange="d.float['${v}']=Math.max(0,Math.floor(this.value));save();$('#sum').textContent=m(sum())"></div>`).join('')+
 `<h2>Drawer total: <span id="sum">${m(sum())}</span></h2><button class="go" style="width:100%" onclick="start()">Start selling</button>`}
 if(tab=='Sales'){
 const day=new Date().toDateString(),sum=a=>a.reduce((t,s)=>t+(s.void?0:c(s.total)),0)/100;
-h=`<h2>Today: ${m(sum(d.sales.filter(s=>s.day==day)))}</h2><p>All time: ${m(sum(d.sales))} from ${d.sales.filter(s=>!s.void).length} sales</p>`+
+h=combo()+`<h2>Today: ${m(sum(d.sales.filter(s=>s.day==day)))}</h2><p>All time: ${m(sum(d.sales))} from ${d.sales.filter(s=>!s.void).length} sales</p>`+
 d.sales.slice().reverse().map(s=>`<div class="row"><span>#${s.no} ${m(s.total)}<br><small>${esc(s.time)}</small></span><button onclick="last=d.sales[${s.no-1}];up=true;tab='Sell';render();$('.slip').scrollIntoView()">Receipt</button>${s.void?'<small>Cancelled</small>':`<button onclick="undo(${s.no-1},this)">Cancel</button>`}</div>`).join('')}
 if(tab=='Change'){
 const o=d.sales.filter(s=>s.owed>0);
-h=`<h2>Change owed: ${m(o.reduce((t,s)=>t+c(s.owed),0)/100)}</h2>`+(o.map(s=>`<div class="row"><span>${esc(s.cust)}: <b>${m(s.owed)} = ${zg(s.owed)}</b><br><small>#${s.no}, ${esc(s.time)}</small></span><button onclick="settle(${s.no-1})">Mark paid</button></div>`).join('')||'<p>Nobody is waiting for change.</p>')}
+h=`<h2>Mr Muzenda change</h2><p><small>Money the owner gave today as opening change (${d.cur})</small></p><p><input type="number" inputmode="decimal" min="0" aria-label="Mr Muzenda change" value="${(d.muz||{})[new Date().toDateString()]||''}" onchange="setMuz(this.value)"></p><h2>Change owed: ${m(o.reduce((t,s)=>t+c(s.owed),0)/100)}</h2>`+(o.map(s=>`<div class="row"><span>${esc(s.cust)}: <b>${m(s.owed)} = ${zg(s.owed)}</b><br><small>#${s.no}, ${esc(s.time)}</small></span><button onclick="settle(${s.no-1})">Mark paid</button></div>`).join('')||'<p>Nobody is waiting for change.</p>')}
 if(tab=='Admin'){
 h=`<h2>Stock and prices</h2>`+d.items.map((x,i)=>`<div class="row"><span><input value="${esc(x.name)}" aria-label="Name" onchange="d.items[${i}].name=this.value;save()">${x.pic?`<img class="thumb" src="${x.pic}" alt="">`:''}<label><small>${x.pic?'Change':'Add'} photo</small><input type="file" accept="image/*" onchange="photo(${i},this.files[0])"></label><small>${x.qty} in stock. Price:</small><input type="number" value="${x.price}" aria-label="Price" onchange="price(${i},this.value)"></span><input class="n" id="a${i}" type="number" placeholder="Qty"><button class="go" onclick="stock(${i})">Add amount</button></div>`).join('')+
 `<h2>New item</h2><p><input id="nn" placeholder="Item name"></p><p><input id="np" type="number" placeholder="Price"></p><p><input id="nq" type="number" placeholder="Total stock"></p><button class="go" onclick="create()">Add item</button>
@@ -112,6 +114,13 @@ h=`<h2>Stock and prices</h2>`+d.items.map((x,i)=>`<div class="row"><span><input 
 <h2>Shop name and currency</h2><p><input value="${esc(d.shop)}" aria-label="Shop name" onchange="d.shop=this.value;save();render()"></p><p><input value="${esc(d.cur)}" aria-label="Currency" onchange="d.cur=this.value;save();render()"></p><h2>Reset records</h2><p>Clears all receipts, sales, owed change and the drawer count. Items, prices and stock stay.</p><button style="width:100%;color:var(--warn)" onclick="resetAll(this)">Reset records</button>`}
 $('#view').innerHTML=h;filter()}
 let find='',up=false;
+function setMuz(v){d.muz=d.muz||{};d.muz[new Date().toDateString()]=Math.max(0,Number(v)||0);save();say('Mr Muzenda change saved.')}
+function combo(){const day=new Date().toDateString(),all=period=='all',list=d.sales.filter(s=>!s.void&&(all||s.day==day));
+const rows=list.map(s=>s.lines.map((l,j)=>`<tr><td>${j?'':esc(new Date(s.day).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}))}</td><td>${l.q} × ${esc(l.name)}</td><td>${m(l.q*l.price)}</td><td>${j?'':m(s.change)}</td></tr>`).join('')).join('');
+const t=list.reduce((a,s)=>a+c(s.total),0),ch=list.reduce((a,s)=>a+c(s.change),0),mu=Object.entries(d.muz||{}).filter(([k])=>all||k==day).reduce((a,[,v])=>a+c(v),0);
+const line=(n,v)=>`<div class="row"><span>${n}</span><b>${m(v/100)}</b></div>`;
+return `<h2>Combined receipt: ${all?'all time':'today'}</h2><p><button onclick="period='${all?'today':'all'}';render()">Show ${all?'today':'all time'}</button></p><div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><tr><th>Date</th><th>Item</th><th>Cost</th><th>Change</th></tr>${rows||'<tr><td colspan="4">No sales yet</td></tr>'}</table></div><p><button class="go" onclick="showT=!showT;render()">${showT?'Hide totals':'Show totals'}</button></p>`+(showT?line('Total sales',t)+line('Total change',ch)+line('Sales minus change',t-ch)+line('Mr Muzenda change',mu)+line('Sales minus Muzenda change',t-mu):'')+`<p><button style="width:100%" onclick="backup()">Save backup file</button></p>`}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='runstack-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();say('Backup saved to Downloads.')}
 function filter(){document.querySelectorAll('.tile').forEach(t=>t.hidden=!t.dataset.n.includes(find.trim().toLowerCase()))}
 function photo(i,f){if(!f)return;const img=new Image(),url=URL.createObjectURL(f);img.onerror=()=>say('Could not open that picture.');img.onload=()=>{const k=Math.min(1,240/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);d.items[i].pic=cv.toDataURL('image/jpeg',.7);say('');render();save()};img.src=url}
 function add(i,n){const q=(cart[i]||0)+n;if(q>d.items[i].qty)return say('No more in stock.');if(q>0)cart[i]=q;else delete cart[i];last=null;say('');render()}
@@ -124,14 +133,14 @@ const owed=r.change-r.got;if(owed&&!cust.trim())return say('Enter the name of th
 const lines=Object.entries(cart).map(([i,q])=>({name:d.items[i].name,price:d.items[i].price,q}));
 Object.entries(cart).forEach(([i,q])=>d.items[i].qty-=q);take(r.dr,r.use);
 const now=new Date();last={no:++d.no,time:now.toLocaleString(),day:now.toDateString(),lines,total:r.t/100,paid:r.p/100,change:r.change/100,given:r.got/100,owed:owed/100,cust:cust.trim(),tender:r.tender,zig:r.z,use:r.use};
-d.sales.push(last);up=true;cart={};paid=cust=zig='';save();say('');render();$('.slip').scrollIntoView()}
+d.sales.push(last);showT=false;up=true;cart={};paid=cust=zig=gd=gz='';save();say('');render();$('.slip').scrollIntoView()}
 function settle(i){const x=d.sales[i],r=solve(c(x.owed),d.float);if(r.got!=c(x.owed))return say('Change unavailable for '+m(x.owed)+'.');take({...d.float},r.use);x.use={...x.use};for(const[k,n]of Object.entries(r.use))x.use[k]=(x.use[k]||0)+n;x.given=x.change;x.owed=0;last=null;save();say('Give '+pieces(r.use));render()}
 function undo(i,btn){const x=d.sales[i];if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Tap again to cancel';return}
 x.lines.forEach(l=>{const it=d.items.find(a=>a.name==l.name);if(it)it.qty+=l.q});
 if(x.day==d.day&&x.tender){for(const[k,n]of Object.entries(x.tender))d.float[k]=Math.max(0,(d.float[k]||0)-n);for(const[k,n]of Object.entries(x.use))d.float[k]=(d.float[k]||0)+n}
 const back=x.paid-x.given;x.void=true;x.owed=0;last=null;save();render();say('Sale #'+x.no+' cancelled. Refund '+m(back)+'.')}
 function resetAll(btn){if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Tap again to erase records';return}
-d.sales=[];d.no=0;d.float={};d.day='';cart={};last=null;paid=cust=zig='';save();render();say('Records cleared. Count the drawer on Float.')}
+d.sales=[];d.muz={};d.no=0;d.float={};d.day='';cart={};last=null;paid=cust=zig=gd=gz='';save();render();say('Records cleared. Count the drawer on Float.')}
 function price(i,v){if(v===''||v<0)return render();d.items[i].price=Number(v);last=null;save()}
 function stock(i){const n=Number($('#a'+i).value);if(!Number.isInteger(n)||!n)return say('Type how many to add.');d.items[i].qty=Math.max(0,d.items[i].qty+n);save();say('');render()}
 function create(){const name=$('#nn').value.trim(),price=Number($('#np').value),qty=Math.floor(Number($('#nq').value));if(!name||!(price>0)||qty<0)return say('Enter a name, price and stock.');d.items.push({name,price,qty});save();say('');render()}
